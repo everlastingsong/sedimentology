@@ -166,7 +166,11 @@ fn main() {
                         replay_engine.update_program_data(deploy_instruction.program_data);
                     }
                     WhirlpoolInstruction(whirlpool_instruction) => {
-                        replay_engine.replay_instruction(&whirlpool_instruction).unwrap();
+                        let result = replay_engine.replay_instruction(&whirlpool_instruction);
+                        if result.is_err() {
+                            println!("failed slot = {}, ix  = {:?}", slot.slot, whirlpool_instruction);
+                            panic!("replay failed");
+                        }
                     }
                 }
             }
