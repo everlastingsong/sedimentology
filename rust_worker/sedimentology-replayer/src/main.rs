@@ -1,6 +1,7 @@
 use std::thread::sleep;
 use std::time::Duration;
 use ctrlc;
+use replay_engine::block_time::solana_mainnet_block_time_for_transaction_execution;
 use replay_engine::types::Slot;
 use std::sync::mpsc::channel;
 use chrono::{Utc, TimeZone};
@@ -75,6 +76,7 @@ fn main() {
     }).expect("Error setting Ctrl-C handler");
 
     // replay loop
+    let mut processing_yyyymmdd_date = initial_latest_replayed_date;
     let fetch_chunk_size = 1024u16;
     let sleep_duration = Duration::from_secs(10);
     loop {
@@ -107,39 +109,57 @@ fn main() {
         for slot in next_slots {
             assert!(slot.block_height == replay_engine.get_slot().block_height + 1, "block_height is not sequential!");
 
-            // save state if date is changing
-            let current_unixtime_date = date::truncate_unixtime_to_date(replay_engine.get_slot().block_time);
-            let next_unixtime_date = date::truncate_unixtime_to_date(slot.block_time);
-            if current_unixtime_date != next_unixtime_date && replay_engine.get_slot().slot > initial_slot {
-                assert!(date::is_next_date(current_unixtime_date, next_unixtime_date), "date is not sequential!");
+            let block_time_for_transaction_execution = solana_mainnet_block_time_for_transaction_execution(
+                slot.slot,
+                slot.block_time,
+                replay_engine.get_slot().block_time,
+            );
 
-                let current_yyyymmdd_date = date::convert_unixtime_to_yyyymmdd(current_unixtime_date);
-                let next_yyyymmdd_date = date::convert_unixtime_to_yyyymmdd(next_unixtime_date);
+            // Date assignment policy:
+            // A slot belongs to the date of its block time for transaction execution (exec time),
+            // i.e. the timestamp observed by the transactions in that block, NOT the block time recorded in the block.
+            // Before Alpenglow, exec time == recorded block time of the current block.
+            // After Alpenglow, exec time == recorded block time of the parent block (the first Alpenglow block is hardcoded).
+            // Therefore, a block whose recorded block time is on the next day can still belong to the current day
+            // if its transactions observed a block time on the current day.
+            // State is saved when the exec-time date changes, so the saved state is the last slot of the previous date.
+
+            // save state if date is changing
+            let block_time_for_transaction_execution_unixtime_date = date::truncate_unixtime_to_date(block_time_for_transaction_execution);
+            let block_time_for_transaction_execution_yyyymmdd_date = date::convert_unixtime_to_yyyymmdd(block_time_for_transaction_execution_unixtime_date);
+            if block_time_for_transaction_execution_yyyymmdd_date != processing_yyyymmdd_date {
+                let processing_unixtime_date = date::convert_yyyymmdd_to_unixtime(processing_yyyymmdd_date);
+                assert!(date::is_next_date(processing_unixtime_date, block_time_for_transaction_execution_unixtime_date), "date is not sequential!");
 
                 println!("changing date from {}({}) to {}({})",
-                    current_yyyymmdd_date,
-                    current_unixtime_date,
-                    next_yyyymmdd_date,
-                    next_unixtime_date
+                    processing_yyyymmdd_date,
+                    processing_unixtime_date,
+                    block_time_for_transaction_execution_yyyymmdd_date,
+                    block_time_for_transaction_execution_unixtime_date
                 );
 
-                println!("saving state of {} ...", current_yyyymmdd_date);
-                println!("last slot of {} is {:?}", current_yyyymmdd_date, replay_engine.get_slot());
+                if replay_engine.get_slot().slot > initial_slot {
+                    println!("saving state of {} ...", processing_yyyymmdd_date);
+                    println!("last slot of {} is {:?}", processing_yyyymmdd_date, replay_engine.get_slot());
 
-                io::advance_replayer_state(
-                    current_yyyymmdd_date,
-                    replay_engine.get_slot(),
-                    replay_engine.get_program_data(),
-                    replay_engine.get_accounts(),
-                    &mut conn
-                ).unwrap();
+                    io::advance_replayer_state(
+                        processing_yyyymmdd_date,
+                        replay_engine.get_slot(),
+                        replay_engine.get_program_data(),
+                        replay_engine.get_accounts(),
+                        &mut conn
+                    ).unwrap();
 
-                println!("saved state of {}", current_yyyymmdd_date);
+                    println!("saved state of {}", processing_yyyymmdd_date);
+                }
+
+                processing_yyyymmdd_date = block_time_for_transaction_execution_yyyymmdd_date;
             }
 
             // replay instructions in the slot
             let ixs_in_slot = io::fetch_instructions_in_slot(slot.slot, &mut conn);
-            replay_engine.update_slot(slot.slot, slot.block_height, slot.block_time);
+            // PoH/Alpenglow block time handling
+            replay_engine.update_slot(slot.slot, slot.block_height, block_time_for_transaction_execution);
             for ix in ixs_in_slot {
                 match ix.ix {
                     ProgramDeployInstruction(deploy_instruction) => {
@@ -150,6 +170,10 @@ fn main() {
                     }
                 }
             }
+            // PoH/Alpenglow block time handling
+            let block_time_recorded_in_the_block = slot.block_time;
+            replay_engine
+                .update_slot(slot.slot, slot.block_height, block_time_recorded_in_the_block);
         }
 
         if !is_full_fetch {

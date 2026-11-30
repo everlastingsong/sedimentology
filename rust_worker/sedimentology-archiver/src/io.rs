@@ -226,25 +226,31 @@ pub fn save_to_whirlpool_token_file(file_path: &String, token: &WhirlpoolToken) 
   serde_json::to_writer(writer, token).unwrap();
 }
 
-pub fn export_transaction(yyyymmdd_date: u32, file: &String, database: &mut PooledConn) {
-  let min_block_time = date::convert_yyyymmdd_to_unixtime(yyyymmdd_date);
-  let max_block_time = min_block_time + 24 * 60 * 60 - 1;
-
-  let slog_range: Option<(u64, u64)> = database.exec_first(
-    "SELECT min(slot), max(slot) FROM vwSlotsUntilCheckpoint WHERE blockTime BETWEEN :s AND :e",
+// The slot of the state saved for the given date (the last slot whose
+// block time for transaction execution falls on that date).
+fn fetch_state_slot(yyyymmdd_date: u32, database: &mut PooledConn) -> u64 {
+  let slot: Option<u64> = database.exec_first(
+    "SELECT slot FROM states WHERE date = :d",
     params! {
-        "s" => min_block_time,
-        "e" => max_block_time,
+        "d" => yyyymmdd_date,
     },
   ).unwrap();
 
-  let (min_slot, max_slot) = slog_range.unwrap();
+  slot.unwrap()
+}
+
+pub fn export_transaction(yyyymmdd_date: u32, file: &String, database: &mut PooledConn) {
+  // A slot belongs to a date by its block time for transaction execution (exec time), not by its recorded block time.
+  // The replayer saves the state at the last slot of each date, so the slots of a date are exactly
+  // (last slot of the previous date, last slot of this date].
+  let exclusive_min_slot = fetch_state_slot(date::prev_yyyymmdd_date(yyyymmdd_date), database);
+  let inclusive_max_slot = fetch_state_slot(yyyymmdd_date, database);
 
   let slots = database.exec_map(
-    "SELECT slot, blockHeight, blockTime FROM vwSlotsUntilCheckpoint WHERE slot BETWEEN :s AND :e ORDER BY slot ASC",
+    "SELECT slot, blockHeight, blockTime FROM vwSlotsUntilCheckpoint WHERE slot > :s AND slot <= :e ORDER BY slot ASC",
     params! {
-        "s" => min_slot,
-        "e" => max_slot,
+        "s" => exclusive_min_slot,
+        "e" => inclusive_max_slot,
     },
     |(slot, block_height, block_time)| {
         Slot {

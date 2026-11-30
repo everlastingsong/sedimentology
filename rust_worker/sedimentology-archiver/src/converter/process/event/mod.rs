@@ -4,6 +4,7 @@ use super::super::model::event::{
 };
 use anyhow::Result;
 use flate2::write::GzEncoder;
+use replay_engine::block_time::solana_mainnet_block_time_for_transaction_execution;
 use replay_engine::decoded_instructions;
 use std::{fs::File, io::LineWriter, io::Write};
 use whirlpool_replayer::{serde::AccountDataStoreConfig, Slot};
@@ -38,7 +39,14 @@ pub fn process(
           block_time: whirlpool_transaction.block_time,
       };
 
-      replay_engine.update_slot(slot.slot, slot.block_height, slot.block_time);
+      // PoH/Alpenglow block time handling (same as replayer)
+      let block_time_recorded_in_the_parent_block = replay_engine.get_slot().block_time;
+      let block_time_for_transaction_execution = solana_mainnet_block_time_for_transaction_execution(
+          slot.slot,
+          slot.block_time,
+          block_time_recorded_in_the_parent_block,
+      );
+      replay_engine.update_slot(slot.slot, slot.block_height, block_time_for_transaction_execution);
 
       let mut event_block_transactions: Vec<WhirlpoolEventTransaction> = Vec::new();
 
@@ -84,10 +92,16 @@ pub fn process(
           });
       }
 
+      // PoH/Alpenglow block time handling (same as replayer)
+      let block_time_recorded_in_the_block = slot.block_time;
+      replay_engine.update_slot(slot.slot, slot.block_height, block_time_recorded_in_the_block);
+
+      // Event data stores the block time for transaction execution as its block time.
+      // It is a heavily processed derivative, so the block time recorded in the block is not kept here.
       let event_block = WhirlpoolEventBlock {
           slot: whirlpool_transaction.slot,
           block_height: whirlpool_transaction.block_height,
-          block_time: whirlpool_transaction.block_time,
+          block_time: block_time_for_transaction_execution,
           transactions: event_block_transactions,
       };
 
