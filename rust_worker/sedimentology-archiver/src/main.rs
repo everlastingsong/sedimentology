@@ -165,6 +165,7 @@ fn main() {
             let ohlcv_daily_file_tmpfile = format!("{}/{}.ohlcv-daily.tmp", tmpdir, profile);
             let ohlcv_minutely_file_tmpfile = format!("{}/{}.ohlcv-minutely.tmp", tmpdir, profile);
             converter::process::ohlcv::process(
+                archiving_yyyymmdd_date,
                 previous_state_file_tmpfile.clone(),
                 token_file_tmpfile.clone(),
                 event_file_tmpfile.clone(),

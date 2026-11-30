@@ -15,7 +15,7 @@ Each line is a JSON object with the following schema:
 {
   slot(s): u64,
   blockHeight(h): u64,
-  blockTime(t): i64,
+  blockTime(t): i64,  // block time for transaction execution (not the block time recorded in the block)
   transactions(x): [
     {
       signature(s): String(base58 encoding),
@@ -38,6 +38,9 @@ pub struct WhirlpoolEventBlock {
     pub slot: u64,
     #[serde(rename = "h")]
     pub block_height: u64,
+    // Block time for transaction execution, i.e. the block time observed by the transactions in the block
+    // (not the block time recorded in the block). Event and OHLCV data are heavily processed derivatives,
+    // so they use this value everywhere, which keeps the usual "block time" semantics for consumers.
     #[serde(rename = "t")]
     pub block_time: i64,
     #[serde(rename = "x")]

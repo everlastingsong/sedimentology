@@ -1,4 +1,5 @@
 use super::super::model::{event::WhirlpoolEvent, ohlcv};
+use crate::date;
 use anchor_lang::Discriminator;
 use anyhow::Result;
 use flate2::write::GzEncoder;
@@ -12,6 +13,7 @@ mod io;
 mod data;
 
 pub fn process(
+  yyyymmdd_date: u32,
   in_whirlpool_state_file_path: String,
   in_whirlpool_token_file_path: String,
   in_whirlpool_event_file_path: String,
@@ -26,10 +28,10 @@ pub fn process(
     &AccountDataStoreConfig::OnDisk(None),
   );
 
-  // state is at the end of yesterday
+  // The daily candle starts at 00:00 of the processing date.
+  // Do not derive it from state.block_time: after Alpenglow, the recorded block time may be on the next day.
   let seconds_per_day = 60 * 60 * 24;
-  let yesterday_timestamp = state.block_time / seconds_per_day * seconds_per_day;
-  let daily_timestamp = yesterday_timestamp + seconds_per_day;
+  let daily_timestamp = date::convert_yyyymmdd_to_unixtime(yyyymmdd_date);
 
   let mut ohlcv_data_manager = data::OhlcvDataManager::new(daily_timestamp);
 
@@ -56,6 +58,14 @@ pub fn process(
 
   println!("process events...");
   for event_block in event_block_iter {
+    // Event block_time is the block time for transaction execution (see model::event::WhirlpoolEventBlock).
+    // Every block of this date must have it on this date (same date assignment as replayer).
+    assert!(
+      event_block.block_time / seconds_per_day * seconds_per_day == daily_timestamp,
+      "block time for transaction execution is out of the processing date: slot={}, block_time={}",
+      event_block.slot, event_block.block_time,
+    );
+
     event_block.transactions.iter().for_each(|transaction| {
       transaction.events.iter().for_each(|event| {
         match event {
