@@ -100,7 +100,7 @@ fn main() {
 
             println!("exporting transaction to tmp file ...");
             let transaction_file_tmpfile = format!("{}/{}.transaction.tmp", tmpdir, profile);
-            io::export_transaction(archiving_yyyymmdd_date, &transaction_file_tmpfile, &mut conn);
+            io::export_transaction(archiving_yyyymmdd_date, &transaction_file_tmpfile, &mut conn, None, None);
             let transaction_hash = command::sha256sum(&transaction_file_tmpfile);
 
             println!("token_hash = {}", token_hash);

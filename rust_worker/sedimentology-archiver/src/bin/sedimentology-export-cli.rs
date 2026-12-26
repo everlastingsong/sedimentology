@@ -28,6 +28,14 @@ struct Args {
     #[clap(long, id = "transaction")]
     transaction: bool,
 
+    // Exclusive start slot for --transaction. When omitted, the slot is taken from the previous date's state.
+    #[clap(long, id = "start-slot", requires = "transaction")]
+    start_slot: Option<u64>,
+
+    // Inclusive end slot for --transaction. When omitted, the slot is taken from this date's state.
+    #[clap(long, id = "end-slot", requires = "transaction")]
+    end_slot: Option<u64>,
+
     #[clap(id = "yyyymmdd")]
     yyyymmdd: String,
 }
@@ -67,7 +75,7 @@ fn main() {
     if args.transaction {
         let transaction_file_expfile = format!("whirlpool-transaction-{}.jsonl.gz", exporting_yyyymmdd_date);
         println!("exporting transaction ...");
-        io::export_transaction(exporting_yyyymmdd_date, &transaction_file_expfile, &mut conn);
+        io::export_transaction(exporting_yyyymmdd_date, &transaction_file_expfile, &mut conn, args.start_slot, args.end_slot);
         println!("exported transaction to {}.", transaction_file_expfile);
     }
 }
