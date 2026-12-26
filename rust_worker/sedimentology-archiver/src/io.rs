@@ -239,12 +239,27 @@ fn fetch_state_slot(yyyymmdd_date: u32, database: &mut PooledConn) -> u64 {
   slot.unwrap()
 }
 
-pub fn export_transaction(yyyymmdd_date: u32, file: &String, database: &mut PooledConn) {
-  // A slot belongs to a date by its block time for transaction execution (exec time), not by its recorded block time.
-  // The replayer saves the state at the last slot of each date, so the slots of a date are exactly
-  // (last slot of the previous date, last slot of this date].
-  let exclusive_min_slot = fetch_state_slot(date::prev_yyyymmdd_date(yyyymmdd_date), database);
-  let inclusive_max_slot = fetch_state_slot(yyyymmdd_date, database);
+// Slot bounds for transaction export.
+//
+// For Alpenglow, a slot is assigned to a date by its block time for transaction execution,
+// not by the block time recorded in the block. The replayer saves the state at the last slot
+// of each date, so the slots of a date are exactly
+// (last slot of the previous date, last slot of this date].
+// export_transaction therefore reads those two slots from states.
+//
+// That lookup fails when states have not been written yet, which happened during an incident.
+// export-cli accepts --start-slot and --end-slot so the bounds can be given directly.
+// --start-slot is exclusive and --end-slot is inclusive, matching the states-derived range.
+// When either option is omitted, that bound is still taken from states.
+pub fn export_transaction(
+  yyyymmdd_date: u32,
+  file: &String,
+  database: &mut PooledConn,
+  exclusive_min_slot: Option<u64>,
+  inclusive_max_slot: Option<u64>,
+) {
+  let exclusive_min_slot = exclusive_min_slot.unwrap_or_else(|| fetch_state_slot(date::prev_yyyymmdd_date(yyyymmdd_date), database));
+  let inclusive_max_slot = inclusive_max_slot.unwrap_or_else(|| fetch_state_slot(yyyymmdd_date, database));
 
   let slots = database.exec_map(
     "SELECT slot, blockHeight, blockTime FROM vwSlotsUntilCheckpoint WHERE slot > :s AND slot <= :e ORDER BY slot ASC",
