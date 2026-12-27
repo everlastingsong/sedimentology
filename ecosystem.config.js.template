@@ -57,6 +57,14 @@ module.exports = {
       }
     },
     {
+      name: "healthcheck-r2",
+      script: "./build/command/healthcheck.js",
+      args: "--mariadb-database whirlpool -i 3600 -g 3 -p R2 -u https://hc-ping.com/<uuid>",
+      env: {
+        NODE_ENV: "production",
+      }
+    },
+    {
       name: "distributor",
       script: "./rust_worker/target/release/sedimentology-distributor",
       args: "--mariadb-database whirlpool --profile stream-1 --ssl --root-cert-path sedimentology-ca-cert.der --client-cert-path distributor-cert.der --client-key-path distributor-key.der",
