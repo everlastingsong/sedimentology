@@ -3814,8 +3814,8 @@ dependencies = [
 
 [[package]]
 name = "replay-engine"
-version = "0.1.18"
-source = "git+https://github.com/orca-so/whirlpool-tx-replayer?tag=v0.1.18#225493817848353eac9b9bb7276555145a795c14"
+version = "0.1.19"
+source = "git+https://github.com/orca-so/whirlpool-tx-replayer?tag=v0.1.19#709bdd49e01eacab7621535b343af8abd1cc1955"
 dependencies = [
  "anchor-client",
  "anchor-lang",
@@ -6652,8 +6652,8 @@ dependencies = [
 
 [[package]]
 name = "whirlpool-replayer"
-version = "0.1.18"
-source = "git+https://github.com/orca-so/whirlpool-tx-replayer?tag=v0.1.18#225493817848353eac9b9bb7276555145a795c14"
+version = "0.1.19"
+source = "git+https://github.com/orca-so/whirlpool-tx-replayer?tag=v0.1.19#709bdd49e01eacab7621535b343af8abd1cc1955"
 dependencies = [
  "base64 0.21.7",
  "bincode",
