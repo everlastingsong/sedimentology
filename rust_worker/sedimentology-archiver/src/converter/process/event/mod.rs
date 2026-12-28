@@ -3,6 +3,7 @@ use super::super::model::event::{
   WhirlpoolEventBlock, WhirlpoolEventTransaction,
 };
 use anyhow::Result;
+use crate::gzip::finish_gzip;
 use flate2::write::GzEncoder;
 use replay_engine::block_time::solana_mainnet_block_time_for_transaction_execution;
 use replay_engine::decoded_instructions;
@@ -112,7 +113,7 @@ pub fn process(
       next_whirlpool_transaction = transaction_iter.next();
   }
 
-  writer.flush().unwrap();
+  finish_gzip(writer);
 
   Ok(())
 }

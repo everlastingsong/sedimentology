@@ -9,6 +9,11 @@ use replay_engine::types::{ProgramData, Slot};
 use serde_derive::{Deserialize, Serialize};
 use std::io::{Read, Write};
 
+fn finish_gzip<W: Write>(mut writer: csv::Writer<GzEncoder<W>>) -> W {
+    writer.flush().unwrap();
+    writer.into_inner().unwrap().finish().unwrap()
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Instruction {
     pub txid: u64,
@@ -272,8 +277,7 @@ pub fn advance_replayer_state(
     Ok(())
   }).unwrap();
 
-  writer.flush().unwrap();
-  let account_compressed_data = writer.into_inner().unwrap().finish().unwrap();
+  let account_compressed_data = finish_gzip(writer);
 
   let mut tx = database.start_transaction(TxOpts::default()).unwrap();
 

@@ -12,6 +12,7 @@ use std::{
 };
 
 use crate::date;
+use crate::gzip::finish_gzip;
 
 use crate::schema::{TokenInfo, Transaction, TransactionBalance, TransactionInstruction, WhirlpoolState, WhirlpoolStateAccount, WhirlpoolToken, WhirlpoolTransaction};
 
@@ -142,8 +143,9 @@ pub fn export_state(yyyymmdd_date: u32, file: &String, database: &mut PooledConn
 pub fn save_to_whirlpool_state_file(file_path: &String, state: &WhirlpoolState) {
   let file = File::create(file_path).unwrap();
   let encoder = GzEncoder::new(file, flate2::Compression::default());
-  let writer = BufWriter::new(encoder);
-  serde_json::to_writer(writer, state).unwrap();
+  let mut writer = BufWriter::new(encoder);
+  serde_json::to_writer(&mut writer, state).unwrap();
+  finish_gzip(writer);
 }
 
 pub fn export_token(yyyymmdd_date: u32, file: &String, database: &mut PooledConn) {
@@ -222,8 +224,9 @@ pub fn export_token(yyyymmdd_date: u32, file: &String, database: &mut PooledConn
 pub fn save_to_whirlpool_token_file(file_path: &String, token: &WhirlpoolToken) {
   let file = File::create(file_path).unwrap();
   let encoder = GzEncoder::new(file, flate2::Compression::default());
-  let writer = BufWriter::new(encoder);
-  serde_json::to_writer(writer, token).unwrap();
+  let mut writer = BufWriter::new(encoder);
+  serde_json::to_writer(&mut writer, token).unwrap();
+  finish_gzip(writer);
 }
 
 // The slot of the state saved for the given date (the last slot whose
@@ -443,7 +446,7 @@ pub fn export_transaction(
     }
   }
 
-  writer.flush().unwrap();
+  finish_gzip(writer);
 }
 
 pub fn advance_archiver_state(profile: &String, yyyymmdd_date: u32, database: &mut PooledConn) -> Result<()> {
