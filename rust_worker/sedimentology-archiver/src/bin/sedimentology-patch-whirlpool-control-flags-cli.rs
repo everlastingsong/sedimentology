@@ -8,6 +8,7 @@ use flate2::write::GzEncoder;
 use mysql::prelude::*;
 use mysql::*;
 use sedimentology_archiver::schema::WhirlpoolStateAccount;
+use sedimentology_archiver::gzip::finish_gzip;
 use sedimentology_archiver::{command, date, io};
 use serde::{Deserialize, Serialize};
 use whirlpool_base::state::{Whirlpool, WhirlpoolControlFlags};
@@ -83,8 +84,8 @@ fn main() {
     let pool = Pool::new(mariadb_url.as_str()).unwrap();
     let mut conn = pool.get_conn().unwrap();
 
-    let start_yyyymmdd = u32::from_str(&args.start_yyyymmdd).unwrap();
-    let end_yyyymmdd = u32::from_str(&args.end_yyyymmdd).unwrap();
+    let start_yyyymmdd = parse_yyyymmdd(&args.start_yyyymmdd);
+    let end_yyyymmdd = parse_yyyymmdd(&args.end_yyyymmdd);
     assert!(
         start_yyyymmdd <= end_yyyymmdd,
         "start-yyyymmdd must be <= end-yyyymmdd"
@@ -95,7 +96,7 @@ fn main() {
     let working_directory = args.working_directory;
 
     let mut processing_yyyymmdd = start_yyyymmdd;
-    loop {
+    while processing_yyyymmdd <= end_yyyymmdd {
         println!("processing {} ...", processing_yyyymmdd);
 
         patch_state_of_date(processing_yyyymmdd, &mut conn);
@@ -117,6 +118,16 @@ fn main() {
         }
         processing_yyyymmdd = date::next_yyyymmdd_date(processing_yyyymmdd);
     }
+}
+
+fn parse_yyyymmdd(value: &str) -> u32 {
+    let yyyymmdd = u32::from_str(value).unwrap();
+    let year = (yyyymmdd / 10000) as i32;
+    let month = (yyyymmdd % 10000) / 100;
+    let day = yyyymmdd % 100;
+    chrono::NaiveDate::from_ymd_opt(year, month, day)
+        .unwrap_or_else(|| panic!("invalid yyyymmdd: {}", value));
+    yyyymmdd
 }
 
 fn fetch_state_accounts(yyyymmdd_date: u32, database: &mut PooledConn) -> Vec<WhirlpoolStateAccount> {
@@ -167,8 +178,7 @@ fn update_state_accounts(
         writer.serialize(row).unwrap();
     }
 
-    writer.flush().unwrap();
-    let account_compressed_data = writer.into_inner().unwrap().finish().unwrap();
+    let account_compressed_data = finish_gzip(writer);
 
     database
         .exec_drop(
@@ -214,6 +224,11 @@ fn patch_state_of_date(yyyymmdd_date: u32, database: &mut PooledConn) {
                 }
             }
         }
+    }
+
+    if patched_count == 0 {
+        println!("{} no pool updated, skip writing states", yyyymmdd_date);
+        return;
     }
 
     println!(

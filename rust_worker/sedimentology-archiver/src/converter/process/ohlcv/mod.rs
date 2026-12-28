@@ -1,5 +1,6 @@
 use super::super::model::{event::WhirlpoolEvent, ohlcv};
 use crate::date;
+use crate::gzip::finish_gzip;
 use anchor_lang::Discriminator;
 use anyhow::Result;
 use flate2::write::GzEncoder;
@@ -91,7 +92,7 @@ pub fn process(
     writer.write_all(jsonl.as_bytes()).unwrap();
     writer.write_all(b"\n").unwrap();
   });
-  writer.flush().unwrap();
+  finish_gzip(writer);
 
   // write minutely file
   println!("write minutely file...");
@@ -103,7 +104,7 @@ pub fn process(
     writer.write_all(jsonl.as_bytes()).unwrap();
     writer.write_all(b"\n").unwrap();
   });
-  writer.flush().unwrap();
+  finish_gzip(writer);
 
   Ok(())
 }

@@ -10,6 +10,7 @@ mod date;
 mod schema;
 mod command;
 mod converter;
+mod gzip;
 
 #[derive(Parser, Debug)]
 struct Args {
