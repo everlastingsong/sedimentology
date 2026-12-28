@@ -52,11 +52,14 @@ struct Args {
 
     // rclone copyto <localfile> <rclone-remote-path>/<filename>
     // e.g. r2:sedimentology/alpha
-    #[clap(long, id = "rclone-remote-path")]
-    rclone_remote_path: String,
+    #[clap(long, id = "rclone-remote-path", required_unless_present = "skip-upload")]
+    rclone_remote_path: Option<String>,
 
-    #[clap(long, id = "working-directory")]
-    working_directory: String,
+    #[clap(long, id = "working-directory", required_unless_present = "skip-upload")]
+    working_directory: Option<String>,
+
+    #[clap(long, id = "skip-upload")]
+    skip_upload: bool,
 
     // Inclusive start date (yyyymmdd)
     #[clap(id = "start-yyyymmdd")]
@@ -87,6 +90,7 @@ fn main() {
         "start-yyyymmdd must be <= end-yyyymmdd"
     );
 
+    let skip_upload = args.skip_upload;
     let rclone_remote_path = args.rclone_remote_path;
     let working_directory = args.working_directory;
 
@@ -95,12 +99,16 @@ fn main() {
         println!("processing {} ...", processing_yyyymmdd);
 
         patch_state_of_date(processing_yyyymmdd, &mut conn);
-        upload_state_of_date(
-            processing_yyyymmdd,
-            &working_directory,
-            &rclone_remote_path,
-            &mut conn,
-        );
+        if skip_upload {
+            println!("{} skipping rclone upload", processing_yyyymmdd);
+        } else {
+            upload_state_of_date(
+                processing_yyyymmdd,
+                working_directory.as_ref().unwrap(),
+                rclone_remote_path.as_ref().unwrap(),
+                &mut conn,
+            );
+        }
 
         println!("processed {}", processing_yyyymmdd);
 
